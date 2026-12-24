@@ -1,0 +1,14 @@
+{
+  "id": "discord", "name": "Discord", "author": "Argonaut", "version": "0.1.7",
+  "category": "gateway",
+  "description": "Persistent Discord sessions for allowed users in DMs and server mentions.",
+  "permissions": ["Read, react to, and reply to eligible messages from allowed Discord users. Create threads and post progress for complex requests.", "Authorized users can use the host inventory, the scratchpad and cron workspaces, and actions from installed cron plugins."],
+  "authorized_users": "users",
+  "fields": [
+    {"name":"token","env":"DISCORD_BOT_TOKEN","kind":"secret","required":true},
+    {"name":"users","env":"DISCORD_ALLOWED_USERS","kind":"ids","required":true},
+    {"name":"channels","env":"DISCORD_ALLOWED_CHANNELS","kind":"ids"},
+    {"name":"thread_messages","env":"DISCORD_THREAD_MESSAGES","kind":"text"},
+    {"name":"device_users","env":"DISCORD_DEVICE_USERS","kind":"ids"}
+  ]
+}

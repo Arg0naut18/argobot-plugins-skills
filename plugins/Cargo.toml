@@ -1,0 +1,22 @@
+[package]
+name = "argonaut-plugins"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+argonaut-contract.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+serenity = { version = "0.12", optional = true, default-features = false, features = ["client", "gateway", "model", "native_tls_backend"] }
+
+[features]
+discord = ["dep:serenity"]
+
+[[bin]]
+name = "argonaut-discord"
+path = "src/bin/argonaut-discord.rs"
+required-features = ["discord"]
