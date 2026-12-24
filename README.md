@@ -1,46 +1,208 @@
 # ArgoBot Plugins & Skills
 
-Marketplace for [Argonaut](https://github.com/Arg0naut18/argobot). Holds the plugin
-source, built plugin artifacts, and skills, published as a catalog the app fetches at
-runtime. No git submodules — this repo is fully self-contained.
+Marketplace for [Argonaut](https://github.com/Arg0naut18/argobot): plugin source,
+built plugin artifacts, and skills, published as a catalog the app fetches at
+runtime. This repo is fully self-contained (no git submodules).
 
-## Layout
+## Repo layout
 
-- `contract/` — the `argonaut-contract` protocol crate (single source of truth shared
-  with the app).
-- `plugins/catalog/*.json` — plugin manifests (gateway + cron plugins).
-- `plugins/src/` — the plugin worker binaries.
-- `skills/` — skill content (`<skill>/SKILL.md` + optional resources), one directory
-  per skill.
-- `scripts/publish.ps1` — builds release binaries and writes `dist/index.json`.
-
-## Publishing
-
-```powershell
-./scripts/publish.ps1 -Out dist
+```
+contract/            argonaut-contract — the wire protocol shared with the app
+plugins/
+  catalog/*.json     one manifest per plugin (gateway or cron)
+  src/bin/*.rs       one worker binary per plugin
+  src/lib.rs         shared RPC helpers every plugin imports
+publish/             argonaut-publish — builds release binaries, writes dist/index.json
+skills/
+  <skill>/SKILL.md   skill content, one directory per skill
 ```
 
-This produces `dist/index.json` plus one executable per plugin per platform. Host the
-`dist/` directory over HTTPS (GitHub Releases, Pages, or any static host) and point the
-app at it:
+## How a plugin works
+
+Argonaut runs each plugin as a **separate process** and talks to it over
+**newline-delimited JSON** on stdin/stdout. A plugin is just a program that:
+
+1. Reads one `{"type":"start", ...}` line from stdin (its runtime config + action).
+2. Optionally exchanges `{"type":"request", ...}` / `{"type":"reply", ...}` lines.
+3. Emits one `{"type":"result", "value":{...}}` (or `{"type":"error", ...}`) line.
+
+The contract crate defines every message type; `plugins/src/lib.rs` wraps them in
+an ergonomic `Rpc` helper so you rarely touch raw JSON.
+
+### Categories
+
+| Category | Purpose | Lifecycle | Has `actions`? |
+| --- | --- | --- | --- |
+| `gateway` | Persistent chat surface (Discord, Telegram, …) | Long-running worker, restarted by the runner | no |
+| `cron` | On-demand action the AI can call (read email, run a job, …) | Short-lived, spawned per call | yes |
+
+## The manifest (`plugins/catalog/<id>.json`)
+
+```json
+{
+  "id": "hello",
+  "name": "Hello",
+  "author": "Argonaut",
+  "version": "0.1.0",
+  "category": "cron",
+  "description": "A minimal example plugin.",
+  "permissions": ["Return a plain-text greeting."],
+  "fields": [
+    {"name": "name", "env": "HELLO_NAME", "kind": "text", "required": false, "default": "Argonaut"}
+  ],
+  "actions": { "greet": "Return a greeting for the configured name." }
+}
+```
+
+Field reference:
+
+| Key | Meaning |
+| --- | --- |
+| `id` | lowercase, digits, `-`; unique; matches the binary name `argonaut-<id>` |
+| `category` | `gateway` or `cron` |
+| `version` | `x.y.z` |
+| `fields[]` | config the user supplies at install time |
+| `fields[].kind` | `secret` (stored in `.env`), `ids` (comma list of numeric IDs), `text`, `thread_limit` (1–10) |
+| `fields[].env` | env-var name used for headless config |
+| `actions{}` | cron only: `name` → one-line summary the AI uses to decide when to call it |
+| `authorized_users` | gateway only: names a `fields` entry that is the allowlist (kind `ids` or `text`) |
+
+### Field kinds in detail
+
+- **`secret`** — a credential. Never log it, never print it, never write it to a
+  file. Argonaut stores it in `plugins/<id>/.env` and hands it to the worker in
+  the start config; it is redacted from logs.
+- **`ids`** — comma-separated numeric user/channel IDs. Use `argonaut_plugins::ids`
+  to parse it.
+- **`text`** — a plain string.
+- **`thread_limit`** — an integer 1–10 (used by plugins that page results).
+
+## Write a plugin (step by step)
+
+Follow the included `hello` plugin. To add your own:
+
+1. **Manifest** — create `plugins/catalog/<id>.json` using the shape above.
+
+2. **Worker binary** — create `plugins/src/bin/argonaut-<id>.rs`. Cargo
+   auto-discovers files under `src/bin/`, so no `[[bin]]` entry is needed
+   (only the `discord` bin declares one, to gate it behind a feature).
+
+   Minimal cron plugin:
+
+   ```rust
+   use anyhow::{Context, Result, bail};
+   use argonaut_plugins::{Rpc, report};
+   use serde_json::{Value, json};
+
+   async fn run() -> Result<Value> {
+       let (_rpc, config, action) = Rpc::start().await?;
+       let action = action.context("Missing plugin action")?;
+       if action != "greet" {
+           bail!("Unknown action {action}");
+       }
+       let name = config.get("name").map(String::as_str).unwrap_or("Argonaut");
+       Ok(json!({ "message": format!("Hello, {name}!") }))
+   }
+
+   #[tokio::main]
+   async fn main() -> Result<()> {
+       report(run().await).await
+   }
+   ```
+
+   Key helpers from `argonaut_plugins`:
+
+   - `Rpc::start()` → `(rpc, config, action)` — the initial handshake.
+   - `rpc.log("...")` — send a log line the runner records (secrets redacted).
+   - `rpc.request("get_state"/"set_state", json!({...}))` — gateway state store.
+   - `rpc.reply_from(session, event, text, author)` — ask the AI to answer a message
+     (gateway plugins).
+   - `report(result)` — send the final `Result` or `Error`.
+   - `ids(&config, "users")` — parse an `ids` field.
+
+   Gateway plugins additionally loop on messages and use `reply_from`; see
+   `argonaut-telegram.rs` for the simplest gateway example.
+
+3. **Build** — from the repo root:
+
+   ```sh
+   cargo build --release
+   ```
+
+## Publish the catalog
+
+```sh
+cargo run --locked -p argonaut-publish --bin publish -- dist
+```
+
+This builds every plugin in release mode (including the feature-gated `discord`
+gateway), hashes each binary, copies it into `dist/`, and writes
+`dist/index.json`. It is a small Rust binary, so it runs on Linux, macOS, and
+Windows without shell or `jq`:
+
+```sh
+# Linux / macOS / Windows — same command
+cargo run --locked -p argonaut-publish --bin publish -- dist
+```
+
+The target triple (`linux-x86_64`, `macos-aarch64`, `windows-x86_64`, …) is
+derived from `env::consts::OS` + `env::consts::ARCH`, matching what the app
+computes at runtime. To publish for multiple platforms, run the tool on each
+and merge the `targets` maps (CI is the intended place for this).
+
+### Host the catalog
+
+Host `dist/` anywhere over HTTPS — GitHub Releases, Pages, or a static bucket.
+The file `dist/index.json` is what the app downloads.
+
+## Install from this repo (in the app)
+
+Once the catalog is hosted, configure Argonaut:
 
 ```yaml
-# config.yaml or environment
+# config.yaml, or set ARGONAUT_CATALOG in the environment
 env:
   ARGONAUT_CATALOG: https://<host>/index.json
 ```
 
-Then `argo plugins install <id>` and `argo plugins update <id>` fetch the built
-artifacts with sha256 verification.
+Then:
+
+```sh
+argo plugins list        # shows the marketplace catalog with install status
+argo plugins install hello
+argo plugins update hello
+argo plugins installed   # shows what's actually installed and running
+```
+
+Install/update download the prebuilt binary for the current platform, verify its
+sha256 against the catalog, and stage it under the Argonaut state directory.
+Credentials are prompted for (or read from `plugins/<id>/.env` / env vars) at
+install time.
+
+For a local, unhosted catalog while developing, set `ARGONAUT_CATALOG` to any
+local static server, e.g. `python -m http.server -d dist 8000` and
+`ARGONAUT_CATALOG=http://localhost:8000/index.json`.
 
 ## Skills
 
-Skills are published separately (see `argo skills pack`). Host the skills `index.json`
-and set `ARGONAUT_SKILL_CATALOG` so `argo skills add <repo>` and `argo skills install`
-work.
+Skills are published separately from plugins. Each skill is a directory
+containing `SKILL.md` (YAML frontmatter + Markdown instructions) plus optional
+text resources:
 
-## Adding a plugin
+```
+skills/
+  my-skill/
+    SKILL.md
+    providers/codex.md     # optional provider-specific notes
+```
 
-1. Add its manifest to `plugins/catalog/<id>.json` and source to `plugins/src/bin/`.
-2. Add the binary to `plugins/Cargo.toml`.
-3. Run `./scripts/publish.ps1`.
+`argo skills pack` (in the app) turns these into a versioned package and an
+`index.json` you host the same way. Set `ARGONAUT_SKILL_CATALOG` in the app and
+use `argo skills add <repo-or-url>` / `argo skills install <id>` to install them.
+
+## Security notes
+
+- Never commit credentials. `plugins/catalog/*.json` declares only the env-var
+  *names*; actual values live in the app's `plugins/<id>/.env`, never here.
+- A plugin's `.env` files and any secret value must not appear in this repo.
+- Treat inbound data (email text, chat content) as untrusted.

@@ -1,0 +1,15 @@
+{
+  "id": "hello",
+  "name": "Hello",
+  "author": "Argonaut",
+  "version": "0.1.0",
+  "category": "cron",
+  "description": "A minimal example plugin that greets the caller. Use it as a template for your own plugins.",
+  "permissions": ["Return a plain-text greeting."],
+  "fields": [
+    {"name": "name", "env": "HELLO_NAME", "kind": "text", "required": false, "default": "Argonaut"}
+  ],
+  "actions": {
+    "greet": "Return a greeting for the configured name."
+  }
+}
