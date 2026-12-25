@@ -1,8 +1,8 @@
 # ArgoBot Plugins & Skills
 
 Marketplace for [Argonaut](https://github.com/Arg0naut18/argobot): plugin source,
-built plugin artifacts, and skills, published as a catalog the app fetches at
-runtime. This repo is fully self-contained (no git submodules).
+built plugin artifacts, skills, and personas. Argonaut fetches the catalogs at
+runtime.
 
 ## Repo layout
 
@@ -15,6 +15,9 @@ plugins/
 publish/             argonaut-publish — builds release binaries, writes dist/index.json
 skills/
   <skill>/SKILL.md   skill content, one directory per skill
+personas/
+  index.json        persona descriptions and checksums
+  <name>/PERSONA.md persona style instructions
 ```
 
 ## How a plugin works
@@ -199,6 +202,28 @@ skills/
 `argo skills pack` (in the app) turns these into a versioned package and an
 `index.json` you host the same way. Set `ARGONAUT_SKILL_CATALOG` in the app and
 use `argo skills add <repo-or-url>` / `argo skills install <id>` to install them.
+
+## Personas
+
+Argonaut reads the persona catalog from `personas/index.json`. Browse it with
+`argo personas list --catalog`, and install a style with
+`argo personas install concise` or `argo personas install skeptical`.
+
+`friendly-explainer` is a complete example you can copy or install with
+`argo personas install friendly-explainer`. [Example persona](personas/friendly-explainer/PERSONA.md)
+
+To publish a persona, add `personas/<name>/PERSONA.md` with YAML frontmatter
+and a Markdown body that describes the writing style. Set `name` to the
+directory name and add a one-line `description`. Add the name to the
+`personas` map in `index.json`, using the same description and the SHA-256
+digest of the exact file bytes. Update the digest when the file changes.
+For example, PowerShell's `Get-FileHash personas/concise/PERSONA.md` prints
+the digest. The persona files and index are served directly from this repo.
+
+To test a checkout before publishing, set `ARGONAUT_PERSONA_CATALOG` to the
+absolute path of its `personas/index.json` and run the same list and install
+commands. To use a hosted mirror, set it to the HTTPS URL of the index and
+keep the same directory layout.
 
 ## Security notes
 

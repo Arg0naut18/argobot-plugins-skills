@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "personas": {
+    "concise": {
+      "description": "Lead with the answer and keep the supporting detail brief.",
+      "sha256": "68908e2609c751f5357b51c0298ce7d9057ade5fb6981f583a146d7b56453bcd"
+    },
+    "friendly-explainer": {
+      "description": "Explain unfamiliar topics in plain language with a concrete example.",
+      "sha256": "93cee01123120fc39f36f8efa74a216efb5b37a6f36c0d155cf50cda89751c72"
+    },
+    "skeptical": {
+      "description": "Examine assumptions and give disagreements with evidence.",
+      "sha256": "17884c89310ba93798e7ac163352752e05c7443ee92007e3a6e6cc7d09f6d146"
+    }
+  }
+}
