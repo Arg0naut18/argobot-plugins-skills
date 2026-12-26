@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
 pub type Configuration = BTreeMap<String, String>;
@@ -37,6 +37,8 @@ pub struct Manifest {
     pub authorized_users: Option<String>,
     #[serde(default)]
     pub actions: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub action_args: BTreeSet<String>,
     #[serde(default)]
     pub skills: Vec<String>,
 }
@@ -66,6 +68,8 @@ pub enum Host {
     Start {
         config: Configuration,
         action: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        args: Option<Map<String, Value>>,
     },
     Progress {
         id: u64,

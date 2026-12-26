@@ -25,7 +25,7 @@ personas/
 Argonaut runs each plugin as a **separate process** and talks to it over
 **newline-delimited JSON** on stdin/stdout. A plugin is just a program that:
 
-1. Reads one `{"type":"start", ...}` line from stdin (its runtime config + action).
+1. Reads one `{"type":"start", ...}` line from stdin with its runtime configuration, action, and any action arguments.
 2. Optionally exchanges `{"type":"request", ...}` / `{"type":"reply", ...}` lines.
 3. Emits one `{"type":"result", "value":{...}}` (or `{"type":"error", ...}`) line.
 
@@ -68,6 +68,7 @@ Field reference:
 | `fields[].kind` | `secret` (stored in `.env`), `ids` (comma list of numeric IDs), `text`, `thread_limit` (1–10) |
 | `fields[].env` | env-var name used for headless config |
 | `actions{}` | cron only: `name` → one-line summary the AI uses to decide when to call it |
+| `action_args[]` | cron only: action names that accept a JSON `args` object and are also available in local chat. Document the argument names and bounds in each action's summary. |
 | `authorized_users` | gateway only: names a `fields` entry that is the allowlist (kind `ids` or `text`) |
 
 ### Field kinds in detail
@@ -116,6 +117,7 @@ Follow the included `hello` plugin. To add your own:
    Key helpers from `argonaut_plugins`:
 
    - `Rpc::start()` → `(rpc, config, action)` — the initial handshake.
+   - `Rpc::start_with_args()` → `(rpc, config, action, args)` — the same handshake with the optional JSON arguments declared by the manifest.
    - `rpc.log("...")` — send a log line the runner records (secrets redacted).
    - `rpc.request("get_state"/"set_state", json!({...}))` — gateway state store.
    - `rpc.reply_from(session, event, text, author)` — ask the AI to answer a message
@@ -182,9 +184,27 @@ sha256 against the catalog, and stage it under the Argonaut state directory.
 Credentials are prompted for (or read from `plugins/<id>/.env` / env vars) at
 install time.
 
-For a local, unhosted catalog while developing, set `ARGONAUT_CATALOG` to any
-local static server, e.g. `python -m http.server -d dist 8000` and
-`ARGONAUT_CATALOG=http://localhost:8000/index.json`.
+### Web search
+
+Both search plugins return public result titles, links, and snippets. Use an
+Argonaut build with plugin action argument support. The marketplace provides
+Windows x86-64 builds. Install Brave Search with `argo plugins install web-search`
+or Tavily Search with `argo plugins install tavily`. The installer prompts
+for the respective `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY`.
+[Brave Search API quickstart](https://api-dashboard.search.brave.com/documentation/quickstart) ·
+[Tavily quickstart](https://docs.tavily.com/documentation/quickstart)
+
+To install from this checkout, use an Argonaut build with plugin action argument
+support and run the following from the plugin repository:
+
+```sh
+cargo build --locked --release -p argonaut-plugins --bin argonaut-web-search --bin argonaut-tavily
+argo plugins install web-search --manifest plugins/catalog/web-search.json --worker target/release/argonaut-web-search
+argo plugins install tavily --manifest plugins/catalog/tavily.json --worker target/release/argonaut-tavily
+argo chat "Use Tavily to find the latest Rust release and cite the release notes."
+```
+
+On Windows, append `.exe` to the worker filename.
 
 ## Skills
 

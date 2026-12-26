@@ -2,9 +2,11 @@ use std::{collections::BTreeSet, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use argonaut_contract::{Configuration, Host, ProgressEvent, Worker, receive, send};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::io::{BufReader, Stdin, Stdout};
 use tokio::sync::mpsc::UnboundedSender;
+
+pub mod web_search;
 
 pub struct Rpc {
     input: BufReader<Stdin>,
@@ -14,13 +16,27 @@ pub struct Rpc {
 
 impl Rpc {
     pub async fn start() -> Result<(Self, Configuration, Option<String>)> {
+        let (rpc, config, action, _) = Self::start_with_args().await?;
+        Ok((rpc, config, action))
+    }
+
+    pub async fn start_with_args() -> Result<(
+        Self,
+        Configuration,
+        Option<String>,
+        Option<Map<String, Value>>,
+    )> {
         let mut rpc = Self {
             input: BufReader::new(tokio::io::stdin()),
             output: tokio::io::stdout(),
             next: 0,
         };
         match receive(&mut rpc.input).await? {
-            Some(Host::Start { config, action }) => Ok((rpc, config, action)),
+            Some(Host::Start {
+                config,
+                action,
+                args,
+            }) => Ok((rpc, config, action, args)),
             _ => bail!("Expected Argonaut plugin configuration"),
         }
     }
