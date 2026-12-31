@@ -2,7 +2,7 @@
   "id": "tavily",
   "name": "Tavily Search",
   "author": "Argonaut",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "category": "cron",
   "description": "Search the public web through Tavily and return ranked results with links and snippets.",
   "permissions": [

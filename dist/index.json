@@ -172,12 +172,12 @@
           "Return result titles, links, and snippets to the model."
         ],
         "skills": [],
-        "version": "0.1.0"
+        "version": "0.1.1"
       },
       "reviews": [],
       "targets": {
         "windows-x86_64": {
-          "file": "tavily-0.1.0-windows-x86_64-8ade095eaf21.exe",
+          "file": "tavily-0.1.1-windows-x86_64-8ade095eaf21.exe",
           "sha256": "8ade095eaf214996125308ba909f9f2a7e295f1d489f194031d4cd2e02448490"
         }
       }

@@ -209,6 +209,9 @@ for the respective `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY`.
 [Brave Search API quickstart](https://api-dashboard.search.brave.com/documentation/quickstart) ·
 [Tavily quickstart](https://docs.tavily.com/documentation/quickstart)
 
+If an existing Tavily installation rejects a search query, run
+`argo plugins update tavily` to refresh the manifest that declares search arguments.
+
 To install from this checkout, use an Argonaut build with plugin action argument
 support and run the following from the plugin repository:
 
