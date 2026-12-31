@@ -184,21 +184,18 @@
     },
     {
       "manifest": {
-        "actions": {},
         "author": "Argonaut",
         "authorized_users": "users",
         "category": "gateway",
         "description": "Persistent private chats through a Telegram bot.",
         "fields": [
           {
-            "default": null,
             "env": "TELEGRAM_BOT_TOKEN",
             "kind": "secret",
             "name": "token",
             "required": true
           },
           {
-            "default": null,
             "env": "TELEGRAM_ALLOWED_USERS",
             "kind": "ids",
             "name": "users",
@@ -208,17 +205,16 @@
         "id": "telegram",
         "name": "Telegram",
         "permissions": [
-          "Read, react to, and reply to bot DMs from allowed Telegram users.",
+          "Read, react to, and reply to bot DMs from allowed Telegram users. Download voice notes and audio attachments for a configured transcriber.",
           "Authorized users can use the host inventory and the scratchpad and cron workspaces."
         ],
-        "skills": [],
-        "version": "0.1.2"
+        "version": "0.1.3"
       },
       "reviews": [],
       "targets": {
         "windows-x86_64": {
-          "file": "telegram-0.1.2-windows-x86_64-43fe4fe763c2.exe",
-          "sha256": "43fe4fe763c260e64fbb1390d3ba52445fbd2c0bfd4ccc6cb5b153210d6b1829"
+          "file": "telegram-0.1.3-windows-x86_64-c13d5bed1433.exe",
+          "sha256": "c13d5bed1433063a4adaa909e9e9264dc42839b40251e74267f0a02402fdb455"
         }
       }
     },
