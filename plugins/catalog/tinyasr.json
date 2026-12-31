@@ -2,14 +2,14 @@
   "id": "tinyasr",
   "name": "TinyASR",
   "author": "Argonaut",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "category": "transcriber",
   "description": "Transcribe voice messages and recordings locally with TinyASR.",
-  "permissions": ["Read the supplied recording and configured local model files. Run the configured FFmpeg executable."],
+  "permissions": ["Download the default model files and a private FFmpeg copy during installation. Read the supplied recording and run FFmpeg locally."],
   "fields": [
-    {"name":"model","env":"TINYASR_MODEL","kind":"text","required":true},
-    {"name":"vad","env":"TINYASR_VAD","kind":"text","required":true},
-    {"name":"ffmpeg","env":"TINYASR_FFMPEG","kind":"text","required":true},
+    {"name":"model","env":"TINYASR_MODEL","kind":"text"},
+    {"name":"vad","env":"TINYASR_VAD","kind":"text"},
+    {"name":"ffmpeg","env":"TINYASR_FFMPEG","kind":"text"},
     {"name":"language","env":"TINYASR_LANGUAGE","kind":"text","default":"en"}
   ]
 }

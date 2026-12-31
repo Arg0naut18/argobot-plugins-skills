@@ -78,7 +78,9 @@ A transcriber receives the host action `transcribe` with `args.path` pointing to
 
 The host sends gateways a private `audio_dir` in the start message. After authenticating the sender and checking message eligibility, call `rpc.audio_directory(author)` before downloading. It checks that the host has a configured transcriber. Use `audio::download` to stage the recording there and `rpc.transcribe(author, &recording)` to submit it. Keep the temporary file open through the request so it can be removed when the turn finishes. Include the transcript with any caption in the normal `reply` request.
 
-TinyASR uses the configured FFmpeg executable and local model files. It accepts compressed or unpacked model files. The worker uses the Apache-2.0 TinyASR source from revision `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, stored under `vendor/tinyasr`. The worker also prints the license with `--license`. See the Argonaut voice input instructions for configuring it. [TinyASR source](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) · [TinyASR license](vendor/tinyasr/LICENSE) · [TinyASR models](https://huggingface.co/TelegramMessenger/TinyASR)
+TinyASR uses FFmpeg and local model files installed by Argonaut on Windows x64. The pinned downloads are declared in `plugins/assets/tinyasr.json`. Argonaut verifies their SHA-256 digests and writes them to the worker's private `resources` directory. Local builds can supply absolute `model`, `vad`, and `ffmpeg` paths through plugin configuration. The worker accepts compressed or unpacked models.
+
+The worker uses the Apache-2.0 TinyASR source from revision `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, stored under `vendor/tinyasr`. The worker also prints the license with `--license`. [TinyASR source](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) · [TinyASR license](vendor/tinyasr/LICENSE) · [TinyASR models](https://huggingface.co/TelegramMessenger/TinyASR) · [Managed FFmpeg build](https://github.com/GyanD/codexffmpeg/releases/tag/9.1)
 
 ### Field kinds in detail
 
@@ -170,6 +172,8 @@ Host `dist/` anywhere over HTTPS — GitHub Releases, Pages, or a static bucket.
 The file `dist/index.json` is what the app downloads.
 
 The index has a separate `transcribers` array for speech-to-text workers. Voice-capable Argonaut builds show both arrays in `argo plugins available`. Earlier builds read the original `plugins` array.
+
+Optional `plugins/assets/<id>.json` files map supported platform IDs to the worker's pinned dependency downloads. The publisher puts those builds under `managed_targets` so Argonaut versions that support dependency installation can stage the worker and its resources together.
 
 ## Install from this repo (in the app)
 

@@ -262,6 +262,35 @@
   ],
   "transcribers": [
     {
+      "managed_targets": {
+        "windows-x86_64": {
+          "assets": [
+            {
+              "name": "model.tzf.gz",
+              "sha256": "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
+              "type": "file",
+              "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/en-ru-uk.tzf.gz"
+            },
+            {
+              "name": "silero_vad.onnx.gz",
+              "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+              "type": "file",
+              "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz"
+            },
+            {
+              "entries": {
+                "ffmpeg-license.txt": "ffmpeg-9.1-essentials_build/LICENSE",
+                "ffmpeg.exe": "ffmpeg-9.1-essentials_build/bin/ffmpeg.exe"
+              },
+              "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+              "type": "zip",
+              "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
+            }
+          ],
+          "file": "tinyasr-0.1.1-windows-x86_64-6995c48e217d.exe",
+          "sha256": "6995c48e217db88ce3c2a12b1cb75cfad73f0903769e75b00800868606da030b"
+        }
+      },
       "manifest": {
         "author": "Argonaut",
         "category": "transcriber",
@@ -270,20 +299,17 @@
           {
             "env": "TINYASR_MODEL",
             "kind": "text",
-            "name": "model",
-            "required": true
+            "name": "model"
           },
           {
             "env": "TINYASR_VAD",
             "kind": "text",
-            "name": "vad",
-            "required": true
+            "name": "vad"
           },
           {
             "env": "TINYASR_FFMPEG",
             "kind": "text",
-            "name": "ffmpeg",
-            "required": true
+            "name": "ffmpeg"
           },
           {
             "default": "en",
@@ -295,17 +321,11 @@
         "id": "tinyasr",
         "name": "TinyASR",
         "permissions": [
-          "Read the supplied recording and configured local model files. Run the configured FFmpeg executable."
+          "Download the default model files and a private FFmpeg copy during installation. Read the supplied recording and run FFmpeg locally."
         ],
-        "version": "0.1.0"
+        "version": "0.1.1"
       },
-      "reviews": [],
-      "targets": {
-        "windows-x86_64": {
-          "file": "tinyasr-0.1.0-windows-x86_64-2a9ebebd482d.exe",
-          "sha256": "2a9ebebd482dec2adad60838108754bebf8621a694de2b6bfb57e2c1b15cc8bf"
-        }
-      }
+      "reviews": []
     }
   ]
 }

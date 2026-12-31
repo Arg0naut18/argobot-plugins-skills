@@ -1,7 +1,7 @@
 use std::{
     fs::File,
     io::{BufRead, BufReader, Read},
-    path::Path,
+    path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
 };
@@ -14,12 +14,19 @@ use serde_json::{Value, json};
 use tinyasr::{DEFAULT_BEAM, Files, Models, SAMPLE_RATE, Transcription};
 use tokio::{io::AsyncReadExt, process::Command, time::timeout};
 
-fn configured_path<'a>(config: &'a Configuration, key: &str) -> Result<&'a Path> {
-    let path = config
-        .get(key)
-        .map(Path::new)
-        .with_context(|| format!("Configure TinyASR {key}"))?;
+fn configured_path(config: &Configuration, key: &str, installed_file: &str) -> Result<PathBuf> {
+    let path = if let Some(value) = config.get(key) {
+        PathBuf::from(value)
+    } else {
+        std::env::current_exe()?
+            .with_file_name("resources")
+            .join(installed_file)
+    };
     ensure!(path.is_absolute(), "TinyASR {key} must be an absolute path");
+    ensure!(
+        path.is_file(),
+        "TinyASR {key} file is missing. Update the marketplace plugin or check your configured path."
+    );
     Ok(path)
 }
 
@@ -112,14 +119,15 @@ async fn run() -> Result<Value> {
         .map(Path::new)
         .filter(|path| path.is_absolute())
         .context("Missing recording path")?;
-    let ffmpeg = configured_path(&config, "ffmpeg")?;
-    let model = configured_path(&config, "model")?;
-    let vad = configured_path(&config, "vad")?;
-    let Some(samples) = decode(ffmpeg, path).await? else {
+    let ffmpeg_name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
+    let ffmpeg = configured_path(&config, "ffmpeg", &ffmpeg_name)?;
+    let model = configured_path(&config, "model", "model.tzf.gz")?;
+    let vad = configured_path(&config, "vad", "silero_vad.onnx.gz")?;
+    let Some(samples) = decode(&ffmpeg, path).await? else {
         return Ok(json!({"too_long": true}));
     };
-    let model = read_model(model).context("Reading the TinyASR speech model")?;
-    let vad = read_model(vad).context("Reading the Silero VAD model")?;
+    let model = read_model(&model).context("Reading the TinyASR speech model")?;
+    let vad = read_model(&vad).context("Reading the Silero VAD model")?;
     let mut models = Models::load(Files {
         asr: &model,
         vad: &vad,

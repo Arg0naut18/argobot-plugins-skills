@@ -30,6 +30,17 @@ fn sha256(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
+fn asset_downloads(id: &str) -> Result<Option<BTreeMap<String, Vec<Value>>>> {
+    let path = workspace().join("plugins/assets").join(format!("{id}.json"));
+    match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .with_context(|| format!("Reading {}", path.display()))
+            .map(Some),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).with_context(|| format!("Reading {}", path.display())),
+    }
+}
+
 /// Locate cargo: `$CARGO`, then the ArgonautBuild GNU toolchain, then PATH.
 fn cargo() -> Result<Command> {
     let mut cmd = Command::new(
@@ -94,6 +105,17 @@ fn main() -> Result<()> {
     let mut plugins: Vec<Value> = Vec::new();
     let mut transcribers: Vec<Value> = Vec::new();
     for manifest in &manifests {
+        let assets = asset_downloads(&manifest.id)?;
+        let assets = match &assets {
+            Some(platforms) => {
+                let Some(assets) = platforms.get(&target) else {
+                    eprintln!("Skipping {} without managed assets for {target}.", manifest.id);
+                    continue;
+                };
+                Some(assets)
+            }
+            None => None,
+        };
         let bin = workspace().join(format!(
             "target/release/argonaut-{}{suffix}",
             manifest.id
@@ -112,13 +134,18 @@ fn main() -> Result<()> {
         fs::write(out.join(&file), &bytes)?;
 
         let mut targets = BTreeMap::new();
-        targets.insert(target.clone(), json!({"file": file, "sha256": hash}));
+        let mut artifact = json!({"file": file, "sha256": hash});
+        if let Some(assets) = assets {
+            artifact["assets"] = json!(assets);
+        }
+        targets.insert(target.clone(), artifact);
 
-        let entry = json!({
+        let mut entry = json!({
             "manifest": manifest,
             "reviews": [],
-            "targets": targets,
         });
+        let target_field = if assets.is_some() { "managed_targets" } else { "targets" };
+        entry[target_field] = json!(targets);
         match manifest.category {
             Category::Transcriber => transcribers.push(entry),
             _ => plugins.push(entry),
