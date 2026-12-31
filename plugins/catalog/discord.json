@@ -1,8 +1,8 @@
 {
-  "id": "discord", "name": "Discord", "author": "Argonaut", "version": "0.1.7",
+  "id": "discord", "name": "Discord", "author": "Argonaut", "version": "0.1.8",
   "category": "gateway",
   "description": "Persistent Discord sessions for allowed users in DMs and server mentions.",
-  "permissions": ["Read, react to, and reply to eligible messages from allowed Discord users. Create threads and post progress for complex requests.", "Authorized users can use the host inventory, the scratchpad and cron workspaces, and actions from installed cron plugins."],
+  "permissions": ["Read, react to, and reply to eligible messages from allowed Discord users. Download voice notes and audio attachments for a configured transcriber. Create threads and post progress for complex requests.", "Authorized users can use the host inventory, the scratchpad and cron workspaces, and actions from installed cron plugins."],
   "authorized_users": "users",
   "fields": [
     {"name":"token","env":"DISCORD_BOT_TOKEN","kind":"secret","required":true},

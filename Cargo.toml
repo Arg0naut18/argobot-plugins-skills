@@ -1,12 +1,13 @@
 [workspace]
 members = ["contract", "plugins", "publish"]
+exclude = ["vendor/tinyasr"]
 resolver = "3"
 
 [workspace.dependencies]
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "io-std", "process", "signal", "time", "net", "sync"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "io-std", "fs", "process", "signal", "time", "net", "sync"] }
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json", "stream"] }
 sha2 = "0.10"
 hex = "0.4"

@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, time::Duration};
+use std::{collections::BTreeSet, path::PathBuf, time::Duration};
 
 use anyhow::{Context, Result, bail};
 use argonaut_contract::{Configuration, Host, ProgressEvent, Worker, receive, send};
@@ -6,12 +6,14 @@ use serde_json::{Map, Value, json};
 use tokio::io::{BufReader, Stdin, Stdout};
 use tokio::sync::mpsc::UnboundedSender;
 
+pub mod audio;
 pub mod web_search;
 
 pub struct Rpc {
     input: BufReader<Stdin>,
     output: Stdout,
     next: u64,
+    audio_dir: Option<PathBuf>,
 }
 
 impl Rpc {
@@ -30,13 +32,18 @@ impl Rpc {
             input: BufReader::new(tokio::io::stdin()),
             output: tokio::io::stdout(),
             next: 0,
+            audio_dir: None,
         };
         match receive(&mut rpc.input).await? {
             Some(Host::Start {
                 config,
                 action,
                 args,
-            }) => Ok((rpc, config, action, args)),
+                audio_dir,
+            }) => {
+                rpc.audio_dir = audio_dir;
+                Ok((rpc, config, action, args))
+            }
             _ => bail!("Expected Argonaut plugin configuration"),
         }
     }

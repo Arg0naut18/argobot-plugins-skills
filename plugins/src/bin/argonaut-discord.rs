@@ -8,25 +8,49 @@ use std::{
 };
 
 use anyhow::{Context as _, Result, ensure};
-use argonaut_contract::{ProgressEvent, StepStatus};
-use argonaut_plugins::{Rpc, ids, parts, report};
+use argonaut_contract::{ProgressEvent, StepStatus, audio_attachment, voice_prompt};
+use argonaut_plugins::{Rpc, audio, http, ids, parts, report};
 use serde_json::{Value, json};
 use serenity::all::{
-    ChannelId, ChannelType, Client, Command, Context, CreateAllowedMentions, CreateCommand,
-    CreateInteractionResponse, CreateInteractionResponseMessage, CreateMessage, CreateThread,
-    EditMessage, EditThread, EventHandler, GatewayIntents, Interaction, InteractionContext,
-    Message, MessageId, MessageType, ReactionType, Ready, ResumedEvent, UserId,
+    Attachment, ChannelId, ChannelType, Client, Command, Context, CreateAllowedMentions,
+    CreateCommand, CreateInteractionResponse, CreateInteractionResponseMessage, CreateMessage,
+    CreateThread, EditMessage, EditThread, EventHandler, GatewayIntents, Interaction,
+    InteractionContext, Message, MessageFlags, MessageId, MessageType, ReactionType, Ready,
+    ResumedEvent, UserId,
 };
 use tokio::sync::{Mutex, Notify, mpsc};
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
 struct Gateway {
     rpc: Arc<Mutex<Rpc>>,
+    media: reqwest::Client,
     users: BTreeSet<u64>,
     channels: BTreeSet<u64>,
     thread_messages: bool,
     bot: AtomicU64,
     restart: Arc<Notify>,
+}
+
+impl Gateway {
+    async fn transcribe(&self, author: u64, attachment: &Attachment) -> Result<String> {
+        audio::check_limits(Some(attachment.size.into()), attachment.duration_secs)?;
+        let url = reqwest::Url::parse(&attachment.url).context("Invalid Discord recording URL")?;
+        ensure!(
+            url.scheme() == "https"
+                && matches!(
+                    url.host_str(),
+                    Some("cdn.discordapp.com" | "media.discordapp.net")
+                )
+                && url.port().is_none()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.path().starts_with("/attachments/"),
+            "Discord recording URL is unavailable"
+        );
+        let directory = self.rpc.lock().await.audio_directory(author).await?;
+        let recording = audio::download(&self.media, url, &directory).await?;
+        self.rpc.lock().await.transcribe(author, &recording).await
+    }
 }
 
 fn allows_channel(channels: &BTreeSet<u64>, in_server: bool, channel: u64) -> bool {
@@ -156,10 +180,9 @@ impl WorkStatus {
     }
 
     async fn show(&mut self, context: &Context, source: &Message, result: Option<bool>) {
-        let Some(channel) = self
-            .channel
-            .filter(|_| !self.steps.is_empty() || !self.fallbacks.is_empty() || !self.skills.is_empty())
-        else {
+        let Some(channel) = self.channel.filter(|_| {
+            !self.steps.is_empty() || !self.fallbacks.is_empty() || !self.skills.is_empty()
+        }) else {
             return;
         };
         let content = self.content(result);
@@ -316,7 +339,18 @@ impl EventHandler for Gateway {
             .content
             .replace(&format!("<@{bot}>"), "")
             .replace(&format!("<@!{bot}>"), "");
-        if text.trim().is_empty() {
+        let voice = message
+            .flags
+            .is_some_and(|flags| flags.contains(MessageFlags::IS_VOICE_MESSAGE));
+        let mut recordings = message.attachments.iter().filter(|attachment| {
+            voice
+                || audio_attachment(
+                    attachment.content_type.as_deref(),
+                    Some(&attachment.filename),
+                )
+        });
+        let recording = recordings.next();
+        if text.trim().is_empty() && recording.is_none() {
             return;
         }
         let channel = message.channel_id;
@@ -359,6 +393,25 @@ impl EventHandler for Gateway {
         let session = format!("{bot}/{channel}/{author}");
         let thread_session = can_start_thread.then(|| format!("{bot}/{}/{author}", message.id));
         let typing = channel.start_typing(&context.http);
+        let text = if let Some(recording) = recording {
+            let transcript = if recordings.next().is_some() {
+                Err(anyhow::anyhow!("Send one recording per message."))
+            } else {
+                self.transcribe(author, recording).await
+            };
+            match transcript {
+                Ok(transcript) => voice_prompt(&text, &transcript),
+                Err(error) => {
+                    typing.stop();
+                    let reply =
+                        reply_message(&message, &format!("I couldn't use this recording. {error}"));
+                    let _ = channel.send_message(&context.http, reply).await;
+                    return;
+                }
+            }
+        } else {
+            text
+        };
         let (progress, events) = mpsc::unbounded_channel();
         let mut status = WorkStatus {
             channel: (!in_server || thread.is_some()).then_some(channel),
@@ -464,7 +517,11 @@ impl EventHandler for Gateway {
         // task is finished. The reply still goes through if this fails.
         let _ = timeout(Duration::from_secs(3), async {
             let _ = message
-                .delete_reaction(&context.http, Some(UserId::new(bot)), ReactionType::Unicode("👀".to_owned()))
+                .delete_reaction(
+                    &context.http,
+                    Some(UserId::new(bot)),
+                    ReactionType::Unicode("👀".to_owned()),
+                )
                 .await;
             let _ = message
                 .react(&context.http, ReactionType::Unicode("✅".to_owned()))
@@ -509,6 +566,7 @@ async fn run() -> Result<Value> {
     let mut client = Client::builder(token, intents)
         .event_handler(Gateway {
             rpc,
+            media: http()?,
             users,
             channels,
             thread_messages,

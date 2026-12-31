@@ -259,5 +259,53 @@
         }
       }
     }
+  ],
+  "transcribers": [
+    {
+      "manifest": {
+        "author": "Argonaut",
+        "category": "transcriber",
+        "description": "Transcribe voice messages and recordings locally with TinyASR.",
+        "fields": [
+          {
+            "env": "TINYASR_MODEL",
+            "kind": "text",
+            "name": "model",
+            "required": true
+          },
+          {
+            "env": "TINYASR_VAD",
+            "kind": "text",
+            "name": "vad",
+            "required": true
+          },
+          {
+            "env": "TINYASR_FFMPEG",
+            "kind": "text",
+            "name": "ffmpeg",
+            "required": true
+          },
+          {
+            "default": "en",
+            "env": "TINYASR_LANGUAGE",
+            "kind": "text",
+            "name": "language"
+          }
+        ],
+        "id": "tinyasr",
+        "name": "TinyASR",
+        "permissions": [
+          "Read the supplied recording and configured local model files. Run the configured FFmpeg executable."
+        ],
+        "version": "0.1.0"
+      },
+      "reviews": [],
+      "targets": {
+        "windows-x86_64": {
+          "file": "tinyasr-0.1.0-windows-x86_64-2a9ebebd482d.exe",
+          "sha256": "2a9ebebd482dec2adad60838108754bebf8621a694de2b6bfb57e2c1b15cc8bf"
+        }
+      }
+    }
   ]
 }

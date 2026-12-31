@@ -1,8 +1,8 @@
 {
-  "id": "telegram", "name": "Telegram", "author": "Argonaut", "version": "0.1.2",
+  "id": "telegram", "name": "Telegram", "author": "Argonaut", "version": "0.1.3",
   "category": "gateway",
   "description": "Persistent private chats through a Telegram bot.",
-  "permissions": ["Read, react to, and reply to bot DMs from allowed Telegram users.", "Authorized users can use the host inventory and the scratchpad and cron workspaces."],
+  "permissions": ["Read, react to, and reply to bot DMs from allowed Telegram users. Download voice notes and audio attachments for a configured transcriber.", "Authorized users can use the host inventory and the scratchpad and cron workspaces."],
   "authorized_users": "users",
   "fields": [
     {"name":"token","env":"TELEGRAM_BOT_TOKEN","kind":"secret","required":true},

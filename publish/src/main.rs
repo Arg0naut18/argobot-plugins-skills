@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use argonaut_contract::Manifest;
+use argonaut_contract::{Category, Manifest};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -92,6 +92,7 @@ fn main() -> Result<()> {
     let target = target();
 
     let mut plugins: Vec<Value> = Vec::new();
+    let mut transcribers: Vec<Value> = Vec::new();
     for manifest in &manifests {
         let bin = workspace().join(format!(
             "target/release/argonaut-{}{suffix}",
@@ -113,20 +114,24 @@ fn main() -> Result<()> {
         let mut targets = BTreeMap::new();
         targets.insert(target.clone(), json!({"file": file, "sha256": hash}));
 
-        plugins.push(json!({
+        let entry = json!({
             "manifest": manifest,
             "reviews": [],
             "targets": targets,
-        }));
+        });
+        match manifest.category {
+            Category::Transcriber => transcribers.push(entry),
+            _ => plugins.push(entry),
+        }
     }
 
-    let catalog = json!({"format": 1, "plugins": plugins});
+    let catalog = json!({"format": 1, "plugins": plugins, "transcribers": transcribers});
     fs::write(out.join("index.json"), serde_json::to_vec_pretty(&catalog)?)?;
 
     println!(
         "Wrote {}/index.json with {} plugin(s) for {}.",
         out.display(),
-        manifests.len(),
+        plugins.len() + transcribers.len(),
         target
     );
     Ok(())

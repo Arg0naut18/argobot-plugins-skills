@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -7,11 +10,37 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
 pub type Configuration = BTreeMap<String, String>;
 
+pub const MAX_AUDIO_BYTES: u64 = 20 * 1024 * 1024;
+pub const MAX_AUDIO_SECONDS: u64 = 120;
+
+pub fn audio_attachment(mime: Option<&str>, filename: Option<&str>) -> bool {
+    mime.is_some_and(|mime| mime.to_ascii_lowercase().starts_with("audio/"))
+        || filename
+            .and_then(|name| name.rsplit_once('.'))
+            .is_some_and(|(_, ext)| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "aac" | "flac" | "m4a" | "mp3" | "oga" | "ogg" | "opus" | "wav" | "webm"
+                )
+            })
+}
+
+pub fn voice_prompt(text: &str, transcript: &str) -> String {
+    let text = text.trim();
+    let transcript = transcript.trim();
+    if text.is_empty() {
+        format!("Voice transcript:\n{transcript}")
+    } else {
+        format!("{text}\n\nVoice transcript:\n{transcript}")
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Category {
     Gateway,
     Cron,
+    Transcriber,
 }
 
 impl std::fmt::Display for Category {
@@ -19,6 +48,7 @@ impl std::fmt::Display for Category {
         match self {
             Self::Gateway => write!(f, "gateway"),
             Self::Cron => write!(f, "cron"),
+            Self::Transcriber => write!(f, "transcriber"),
         }
     }
 }
@@ -68,6 +98,8 @@ pub enum Host {
     Start {
         config: Configuration,
         action: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        audio_dir: Option<PathBuf>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         args: Option<Map<String, Value>>,
     },

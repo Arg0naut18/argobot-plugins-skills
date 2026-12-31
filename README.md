@@ -38,6 +38,7 @@ an ergonomic `Rpc` helper so you rarely touch raw JSON.
 | --- | --- | --- | --- |
 | `gateway` | Persistent chat surface (Discord, Telegram, …) | Long-running worker, restarted by the runner | no |
 | `cron` | On-demand action the AI can call (read email, run a job, …) | Short-lived, spawned per call | yes |
+| `transcriber` | Speech-to-text for audio arriving through a gateway or local chat | Short-lived, spawned per recording | no |
 
 ## The manifest (`plugins/catalog/<id>.json`)
 
@@ -62,7 +63,7 @@ Field reference:
 | Key | Meaning |
 | --- | --- |
 | `id` | lowercase, digits, `-`; unique; matches the binary name `argonaut-<id>` |
-| `category` | `gateway` or `cron` |
+| `category` | `gateway`, `cron`, or `transcriber` |
 | `version` | `x.y.z` |
 | `fields[]` | config the user supplies at install time |
 | `fields[].kind` | `secret` (stored in `.env`), `ids` (comma list of numeric IDs), `text`, `thread_limit` (1–10) |
@@ -70,6 +71,14 @@ Field reference:
 | `actions{}` | cron only: `name` → one-line summary the AI uses to decide when to call it |
 | `action_args[]` | cron only: action names that accept a JSON `args` object and are also available in local chat. Document the argument names and bounds in each action's summary. |
 | `authorized_users` | gateway only: names a `fields` entry that is the allowlist (kind `ids` or `text`) |
+
+### Transcriber workers
+
+A transcriber receives the host action `transcribe` with `args.path` pointing to a local recording. Return `{"text":"..."}` in the result value. Use an empty text string for silence and `{"too_long":true}` when decoded audio exceeds two minutes. Argonaut limits encoded audio to 20 MiB.
+
+The host sends gateways a private `audio_dir` in the start message. After authenticating the sender and checking message eligibility, call `rpc.audio_directory(author)` before downloading. It checks that the host has a configured transcriber. Use `audio::download` to stage the recording there and `rpc.transcribe(author, &recording)` to submit it. Keep the temporary file open through the request so it can be removed when the turn finishes. Include the transcript with any caption in the normal `reply` request.
+
+TinyASR uses the configured FFmpeg executable and local model files. It accepts compressed or unpacked model files. The worker uses the Apache-2.0 TinyASR source from revision `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, stored under `vendor/tinyasr`. The worker also prints the license with `--license`. See the Argonaut voice input instructions for configuring it. [TinyASR source](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) · [TinyASR license](vendor/tinyasr/LICENSE) · [TinyASR models](https://huggingface.co/TelegramMessenger/TinyASR)
 
 ### Field kinds in detail
 
@@ -159,6 +168,8 @@ and merge the `targets` maps (CI is the intended place for this).
 
 Host `dist/` anywhere over HTTPS — GitHub Releases, Pages, or a static bucket.
 The file `dist/index.json` is what the app downloads.
+
+The index has a separate `transcribers` array for speech-to-text workers. Voice-capable Argonaut builds show both arrays in `argo plugins available`. Earlier builds read the original `plugins` array.
 
 ## Install from this repo (in the app)
 

@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
-use argonaut_plugins::{Rpc, http, ids, parts, report};
+use argonaut_contract::{audio_attachment, voice_prompt};
+use argonaut_plugins::{Rpc, audio, http, ids, parts, report};
 use serde_json::{Value, json};
 use tokio::time::{interval, sleep, timeout};
 
@@ -53,6 +54,42 @@ impl Telegram {
         Ok(())
     }
 
+    async fn transcribe(
+        &self,
+        rpc: &mut Rpc,
+        author: u64,
+        attachment: &Value,
+        caption: &str,
+    ) -> Result<String> {
+        audio::check_limits(
+            attachment["file_size"].as_u64(),
+            attachment["duration"].as_f64(),
+        )?;
+        let directory = rpc.audio_directory(author).await?;
+        let id = attachment["file_id"]
+            .as_str()
+            .context("Telegram recording has no file ID")?;
+        let file = self.call("getFile", json!({"file_id": id})).await?;
+        audio::check_limits(file["file_size"].as_u64(), None)?;
+        let path = file["file_path"]
+            .as_str()
+            .filter(|path| {
+                path.split('/').all(|segment| {
+                    !matches!(segment, "" | "." | "..")
+                        && segment
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+                })
+            })
+            .context("Telegram recording is unavailable")?;
+        let url = format!("https://api.telegram.org/file/bot{}/{path}", self.token)
+            .parse()
+            .context("Invalid Telegram recording URL")?;
+        let audio = audio::download(&self.client, url, &directory).await?;
+        let transcript = rpc.transcribe(author, &audio).await?;
+        Ok(voice_prompt(caption, &transcript))
+    }
+
     async fn typing(&self, chat: i64) {
         let mut refresh = interval(Duration::from_secs(4));
         refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -65,6 +102,17 @@ impl Telegram {
             .await;
         }
     }
+}
+
+fn recording(message: &Value) -> Option<&Value> {
+    ["voice", "audio", "video_note"]
+        .into_iter()
+        .find_map(|key| message.get(key).filter(|file| file.is_object()))
+        .or_else(|| {
+            message.get("document").filter(|file| {
+                audio_attachment(file["mime_type"].as_str(), file["file_name"].as_str())
+            })
+        })
 }
 
 fn restart_command(text: &str, username: Option<&str>) -> bool {
@@ -124,13 +172,15 @@ async fn run() -> Result<Value> {
                 .as_u64()
                 .context("Missing Telegram update ID")?;
             let message = &update["message"];
-            let from = message["from"]["id"].as_u64();
+            let text = message["text"].as_str().unwrap_or_default();
+            let attachment = recording(message);
             let mut restart = false;
             if message["chat"]["type"] == "private"
-                && from.is_some_and(|id| allowed.contains(&id))
-                && let (Some(chat), Some(text)) =
-                    (message["chat"]["id"].as_i64(), message["text"].as_str())
-                && !text.trim().is_empty()
+                && let Some(author) = message["from"]["id"]
+                    .as_u64()
+                    .filter(|id| allowed.contains(id))
+                && let Some(chat) = message["chat"]["id"].as_i64()
+                && (!text.trim().is_empty() || attachment.is_some())
             {
                 if restart_command(text, username) {
                     api.call(
@@ -151,8 +201,30 @@ async fn run() -> Result<Value> {
                         }
                         Ok::<_, anyhow::Error>(())
                     };
-                    let reply =
-                        rpc.reply_from(format!("{bot}/{chat}"), sequence.to_string(), text, from);
+                    let reply = async {
+                        let prompt;
+                        let text = if let Some(attachment) = attachment {
+                            let caption = message["caption"].as_str().unwrap_or_default();
+                            match api.transcribe(&mut rpc, author, attachment, caption).await {
+                                Ok(transcript) => {
+                                    prompt = transcript;
+                                    &prompt
+                                }
+                                Err(error) => {
+                                    return Ok(format!("I couldn't use this recording. {error}"));
+                                }
+                            }
+                        } else {
+                            text
+                        };
+                        rpc.reply_from(
+                            format!("{bot}/{chat}"),
+                            sequence.to_string(),
+                            text,
+                            Some(author),
+                        )
+                        .await
+                    };
                     let (reply, reaction) = tokio::select! {
                         result = async { tokio::join!(reply, reaction) } => result,
                         () = api.typing(chat) => unreachable!("typing refresh runs until cancelled"),
@@ -191,4 +263,23 @@ async fn run() -> Result<Value> {
 #[tokio::main]
 async fn main() -> Result<()> {
     report(run().await).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_telegram_recordings_with_or_without_audio_metadata() {
+        for message in [
+            json!({"voice": {"file_id": "clip"}}),
+            json!({"audio": {"file_id": "clip"}}),
+            json!({"video_note": {"file_id": "clip"}}),
+            json!({"document": {"file_id": "clip", "file_name": "note.OPUS"}}),
+            json!({"document": {"file_id": "clip", "mime_type": "audio/mpeg"}}),
+        ] {
+            assert_eq!(recording(&message).unwrap()["file_id"], "clip");
+        }
+        assert!(recording(&json!({"document": {"file_name": "notes.pdf"}})).is_none());
+    }
 }
